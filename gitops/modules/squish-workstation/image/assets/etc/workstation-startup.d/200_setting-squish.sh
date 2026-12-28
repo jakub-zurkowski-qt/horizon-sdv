@@ -32,9 +32,20 @@ squish_make_symlink() {
     chown -h "${WORKSTATION_USER}:" "${_HOME_DIR}/squish"
 }
 
+# Squish keeps its installation-wide configuration in /opt/qt/squish/etc (paths.ini, ...), which squishconfig (run as
+# the workstation user by squish-license.service, and by users reconfiguring Squish, e.g. --python) and the Squish
+# tools write in place. The image is installed by root, so hand the directory and its contents to the workstation user
+# (who has sudo anyway). /opt is part of the image, not the persistent disk: redo it on every start.
+squish_own_etc() {
+    if [[ -d "${_SQUISH_DIR}/etc" ]]; then
+        chown -R "${WORKSTATION_USER}:" "${_SQUISH_DIR}/etc"
+    fi
+}
+
 main() {
   echo "Setting Squish..."
   squish_make_symlink
+  squish_own_etc
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
