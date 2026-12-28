@@ -11,104 +11,348 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License. -->
-<!DOCTYPE html>
+
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8"/>
-  <title>Squish Cloud Workstation</title>
-  <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      line-height: 1.6;
-      color: #334155;
-      padding: 1rem;
-      margin: 0;
-    }
-    @media (prefers-color-scheme: dark) {
-      body { color: #e2e8f0; }
-      .card { background: rgba(15, 23, 42, 0.6); border-color: #475569; }
-    }
-    h2 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: 0.5rem; }
-    p, li { font-size: 0.925rem; }
-    p { margin: 0 0 1rem; }
-    code { font-size: 0.85rem; }
-    pre { overflow-x: auto; padding: 0.75rem; border-radius: 6px; background: rgba(148, 163, 184, 0.15); }
-    .badge {
-      display: inline-block;
-      padding: 0.2rem 0.5rem;
-      font-size: 0.75rem;
-      font-weight: 600;
-      border-radius: 4px;
-      background: #e0e7ff;
-      color: #4338ca;
-      margin-right: 0.5rem;
-    }
-    .card {
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      padding: 1rem;
-      margin-top: 1rem;
-      background: rgba(248, 250, 252, 0.5);
-    }
-  </style>
-</head>
-<body>
-  <div>
-    <span class="badge">Version 0.1.0</span>
-    <span class="badge">Cloud Workstations</span>
-    <span class="badge">Partner: The Qt Company</span>
-  </div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>squish-workstation</title>
+    <style>
+      :root {
+        --bg: #f8f9fa;
+        --paper: #ffffff;
+        --text: #202124;
+        --muted: #5f6368;
+        --primary: #1a73e8;
+        --border: #e8eaed;
+        --hero-end: rgba(26, 115, 232, 0.08);
+        --hero-start: rgba(66, 133, 244, 0.22);
+        --callout-bg: #e8f0fe;
+        --callout-border: #d2e3fc;
+        --warn-bg: #fef7e0;
+        --warn-border: #fde293;
+        --warn-text: #b06000;
+        --code-bg: #f1f3f4;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #202124;
+          --paper: #292a2d;
+          --text: #e8eaed;
+          --muted: #9aa0a6;
+          --primary: #8ab4f8;
+          --border: #3c4043;
+          --hero-end: rgba(26, 115, 232, 0.12);
+          --hero-start: rgba(66, 133, 244, 0.28);
+          --callout-bg: rgba(26, 115, 232, 0.14);
+          --callout-border: rgba(138, 180, 248, 0.28);
+          --warn-bg: rgba(251, 188, 4, 0.12);
+          --warn-border: rgba(251, 188, 4, 0.28);
+          --warn-text: #fdd663;
+          --code-bg: #3c4043;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      body {
+        font-family: "Roboto", "Helvetica Neue", Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.55;
+        padding: 1.1rem clamp(0.9rem, 2.4vw, 1.5rem) 1.4rem;
+        overflow-wrap: anywhere;
+      }
+      .wrap {
+        width: 100%;
+        margin: 0 auto;
+      }
+      .hero {
+        margin: 0 0 1.1rem;
+        padding: 1rem;
+        border-radius: 8px;
+        background: linear-gradient(
+          135deg,
+          var(--hero-start) 0%,
+          var(--hero-end) 45%,
+          var(--paper) 100%
+        );
+      }
+      .overline {
+        font-size: 0.7rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: 0 0 0.35rem;
+      }
+      h1 {
+        font-size: clamp(1.35rem, 2.5vw, 1.7rem);
+        font-weight: 700;
+        margin: 0 0 0.45rem;
+        line-height: 1.2;
+      }
+      .lead {
+        color: var(--muted);
+        margin: 0;
+        max-width: fit-content;
+        font-size: 0.95rem;
+      }
+      .lead + .lead {
+        margin-top: 0.5rem;
+      }
+      .grid {
+        display: grid;
+        gap: 0.85rem;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+      }
+      .card {
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 1rem 1.1rem 1.05rem;
+        box-shadow: 0 1px 2px rgba(60, 64, 67, 0.08);
+      }
+      .card h2 {
+        margin: 0 0 0.5rem;
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: var(--primary);
+      }
+      .card p {
+        margin: 0;
+        font-size: 0.875rem;
+        color: var(--muted);
+      }
+      .card p + p,
+      .card p + ul,
+      .card p + ol,
+      .card ul + p,
+      .card ol + p,
+      .card pre,
+      .card .callout,
+      .card .warn {
+        margin-top: 0.7rem;
+      }
+      ul,
+      ol {
+        margin: 0.35rem 0 0;
+        padding-left: 1.15rem;
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+      li {
+        margin-bottom: 0.4rem;
+      }
+      li:last-child {
+        margin-bottom: 0;
+      }
+      .callout,
+      .warn {
+        padding: 0.65rem 0.8rem;
+        border-radius: 6px;
+        font-size: 0.8125rem;
+        color: var(--text);
+      }
+      .callout {
+        background: var(--callout-bg);
+        border: 1px solid var(--callout-border);
+      }
+      .warn {
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-border);
+        color: var(--warn-text);
+      }
+      .callout strong,
+      .warn strong {
+        display: block;
+        font-size: 0.68rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        margin-bottom: 0.2rem;
+      }
+      .callout strong {
+        color: var(--primary);
+      }
+      .warn strong {
+        color: var(--warn-text);
+      }
+      code {
+        font-size: 0.84em;
+        color: var(--text);
+        background: var(--code-bg);
+        padding: 0.08em 0.32em;
+        border-radius: 4px;
+      }
+      pre {
+        margin: 0;
+        padding: 0.65rem 0.8rem;
+        border-radius: 6px;
+        background: var(--code-bg);
+        overflow-x: auto;
+        font-size: 0.78rem;
+        line-height: 1.45;
+      }
+      pre code {
+        padding: 0;
+        background: none;
+      }
+      a {
+        color: var(--primary);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="hero">
+        <p class="overline">Horizon module &middot; Partner: The Qt Company</p>
+        <h1>squish-workstation</h1>
+        <p class="lead">
+          Self-service <strong>Google Cloud Workstations</strong> with
+          <a
+            href="https://www.qt.io/quality-assurance/squish"
+            target="_blank"
+            rel="noopener"
+            >Squish</a
+          >, the GUI test automation tool from The Qt Company, preinstalled
+          on the Horizon Desktop (XFCE in the browser through Selkies).
+        </p>
+        <p class="lead">
+          Squish is proprietary software of The Qt Company and requires a
+          valid license.
+        </p>
+      </header>
+      <div class="grid">
+        <article class="card">
+          <h2>What deploys</h2>
+          <p>
+            Config Connector provisions the GCP resources when the module is
+            enabled (main environment only):
+          </p>
+          <ul>
+            <li>
+              workstation cluster <code>squish-workstation-cluster</code> and
+              configuration <code>squish-workstation-config</code>
+            </li>
+            <li>image repository <code>squish-workstation</code></li>
+            <li>VM service account <code>squish-workstation-vm</code></li>
+          </ul>
+          <p>
+            Argo Workflows <code>squish-workstation-init</code> (image build)
+            and <code>squish-workstation-execute</code> (smoke test) appear in
+            the module's workflow templates.
+          </p>
+        </article>
 
-  <h2>About This Module</h2>
-  <p>
-    Provides self-service <strong>Google Cloud Workstations</strong> with
-    <a href="https://www.qt.io/quality-assurance/squish" target="_blank" rel="noopener">Squish</a>,
-    the GUI test automation tool from The Qt Company, preinstalled on the Horizon Desktop
-    (XFCE, browser access through Selkies).
-    The workstation cluster, configuration, and image repository are provisioned declaratively
-    with Config Connector when the module is enabled (main environment only).
-    Squish is proprietary software of The Qt Company and requires a valid license.
-  </p>
+        <article class="card">
+          <h2>Prerequisites</h2>
+          <ul>
+            <li>
+              A <strong>Qt Account</strong> with a Squish license, stored as
+              JSON in the Secret Manager secret
+              <code>squish-qt-account</code> (see <em>Qt Account secret</em>).
+            </li>
+            <li>
+              The <code>horizon-desktop</code> base image, published by the
+              Jenkins job <em>Cloud Workstations &gt; Workstation Images &gt;
+              Horizon Desktop</em>.
+            </li>
+            <li>
+              Internet access from the workstations (Horizon's Cloud NAT):
+              Squish logs in to the Qt Account at every start.
+            </li>
+            <li>
+              <strong>IAM bindings</strong> granted by an administrator, as
+              listed in the module <code>README.md</code>. Config Connector
+              IAM management is off by default.
+            </li>
+          </ul>
+        </article>
 
-  <div class="card">
-    <h2>Prerequisites</h2>
-    <ul>
-      <li>A Qt Account with a Squish license (request a free trial from The Qt Group on the
-        <a href="https://www.qt.io/quality-assurance/squish" target="_blank" rel="noopener">Squish product page</a>),
-        stored in Secret Manager as JSON in <code>squish-qt-account</code>. Use a dedicated account: every
-        workstation user is logged in with it.
-        <pre>jq -n --arg email "$QT_EMAIL" --arg password "$QT_PASSWORD" '{email: $email, password: $password}' | \
-  gcloud secrets create squish-qt-account \
-    --project="$PROJECT_ID" --replication-policy=automatic --data-file=-</pre>
-      </li>
-      <li>The <code>horizon-desktop</code> base image, published by the Jenkins job
-        <em>Cloud Workstations &gt; Workstation Images &gt; Horizon Desktop</em>.</li>
-      <li>Internet access from the workstations (Horizon's Cloud NAT): Squish is licensed through the Qt Account at
-        every workstation start.</li>
-      <li><strong>IAM bindings (administrator):</strong> grant the workstation VM service account and the
-        workstation creators the IAM bindings documented in the module <code>README.md</code>
-        (Config Connector IAM bindings are disabled by default).</li>
-    </ul>
-  </div>
+        <article class="card">
+          <h2>Qt Account secret</h2>
+          <p>
+            Store the account's e-mail address and password once per
+            project. Request a license or free trial on the
+            <a
+              href="https://www.qt.io/quality-assurance/squish"
+              target="_blank"
+              rel="noopener"
+              >Squish product page</a
+            >.
+          </p>
+          <pre><code>jq -n --arg email "$QT_EMAIL" \
+  --arg password "$QT_PASSWORD" \
+  '{email: $email, password: $password}' |
+gcloud secrets create squish-qt-account \
+  --project="$PROJECT_ID" \
+  --replication-policy=automatic \
+  --data-file=-</code></pre>
+          <div class="warn">
+            <strong>Shared account</strong>
+            Every workstation user is logged in with this account and can
+            read its password (sudo, VM service account). Use a dedicated
+            Qt Account that holds only the Squish license.
+          </div>
+        </article>
 
-  <div class="card">
-    <h2>Getting Started</h2>
-    <ol>
-      <li>Run <code>squish-workstation-init</code> to build and push the Squish image (Squish for Android 9.3.1).</li>
-      <li>Optionally (admins) run <code>squish-workstation-execute</code> to smoke-test a <code>squish-smoke-*</code> workstation.</li>
-      <li>Open the <strong>Cloud Workstations</strong> page in the Google Cloud console, create a workstation
-        from the <em>Squish</em> configuration, start it and launch it in the browser. The Squish IDE is in the
-        desktop menu under <em>Applications &gt; Development</em>.</li>
-    </ol>
-  </div>
+        <article class="card">
+          <h2>Getting started</h2>
+          <ol>
+            <li>
+              Run <code>squish-workstation-init</code> to build and push the
+              Squish image (Squish for Android 9.3.1).
+            </li>
+            <li>
+              Optional, admins only: run
+              <code>squish-workstation-execute</code> to smoke-test a
+              <code>squish-smoke-*</code> workstation.
+            </li>
+            <li>
+              In the Google Cloud console, open
+              <strong>Cloud Workstations</strong>, create a workstation from
+              the <em>Squish</em> configuration, then start and launch it.
+            </li>
+            <li>
+              Start the Squish IDE from the desktop menu:
+              <em>Applications &gt; Development</em>.
+            </li>
+          </ol>
+        </article>
 
-  <div class="card">
-    <h2>Capabilities</h2>
-    <ul>
-      <li><strong>Squish preinstalled:</strong> under <code>/opt/qt/squish</code>, linked as <code>~/squish</code>, licensed automatically at startup with the platform's Qt Account.</li>
-      <li><strong>Persistent home:</strong> 500 GB <code>pd-balanced</code> disk per workstation (retained on deletion).</li>
-      <li><strong>On-demand VMs:</strong> <code>e2-standard-8</code> without external IPs; no pre-started pool VMs by default (<code>poolSize: 0</code>).</li>
-    </ul>
-  </div>
-</body>
+        <article class="card">
+          <h2>On the workstation</h2>
+          <ul>
+            <li>
+              Squish in <code>/opt/qt/squish</code>, linked as
+              <code>~/squish</code>.
+            </li>
+            <li>
+              Licensed automatically at every start with the platform's Qt
+              Account; no license dialog.
+            </li>
+            <li>
+              Persistent 500 GB <code>pd-balanced</code> home disk, retained
+              when the workstation is deleted.
+            </li>
+            <li>
+              <code>e2-standard-8</code> VMs without external IPs, started on
+              demand (<code>poolSize: 0</code>).
+            </li>
+          </ul>
+          <div class="callout">
+            <strong>Troubleshooting</strong>
+            If Squish asks for a license, check
+            <code>journalctl -u squish-license.service</code> on the
+            workstation. See the README for more.
+          </div>
+        </article>
+      </div>
+    </div>
+  </body>
 </html>
