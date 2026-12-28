@@ -18,10 +18,11 @@ Helm chart path: `gitops/modules/squish-workstation`
 
 Self-service [Google Cloud Workstations](https://cloud.google.com/workstations/docs/overview) with
 [Squish](https://www.qt.io/quality-assurance/squish), the GUI test automation tool from The Qt Company,
-preinstalled on the Horizon Desktop (XFCE, browser access through Selkies). The Artifact Registry repository, workstation VM service account,
-cluster, and configuration are provisioned declaratively with Kubernetes Config Connector (KCC) when the module
-is enabled in the Developer Portal. **No Terraform change is required**: IAM bindings are pre-provisioned by an
-administrator (see [Prerequisites](#prerequisites)) unless KCC IAM management is explicitly opted in.
+preinstalled on the Horizon Desktop (XFCE, browser access through Selkies). The Artifact Registry repository,
+workstation VM service account, cluster, and configuration are provisioned declaratively with Kubernetes Config
+Connector (KCC) when the module is enabled in the Developer Portal. **No Terraform change is required**: IAM
+bindings are pre-provisioned by an administrator (see [Prerequisites](#prerequisites)) unless KCC IAM management
+is explicitly opted in.
 
 The module is supported in the main environment only; rendering fails when `config.isSubEnvironment` is true
 because its GCP resource IDs (cluster, configuration, VM service account, image repository) are project-global.
@@ -37,6 +38,7 @@ because its GCP resource IDs (cluster, configuration, VM service account, image 
 - [Smoke Test](#smoke-test)
 - [Configuration](#configuration)
 - [Security Model](#security-model)
+- [Troubleshooting](#troubleshooting)
 - [Disabling the Module](#disabling-the-module)
 - [Licensing](#licensing)
 
@@ -250,7 +252,8 @@ gcloud workstations start my-squish \
   --config=squish-workstation-config --cluster=squish-workstation-cluster --region="${REGION}"
 ```
 
-Squish is installed in `/opt/qt/squish` (linked as `~/squish`). At every start, `squish-license.service` logs
+Squish is installed in `/opt/qt/squish` (linked as `~/squish`). Start the Squish IDE from the desktop menu
+(**Applications** → **Development**) or with `~/squish/squishide`. At every start, `squish-license.service` logs
 the workstation user in with the platform's Qt Account (`~/.squish-license`, `~/.local/share/Qt/qtlicd`), so no
 license dialog appears. See the [Squish documentation](https://doc.qt.io/squish/) to get started.
 
@@ -282,13 +285,17 @@ Edit the `squish` block in [`values.yaml`](./values.yaml):
 | `region` | `config.region` | Region of the cluster, config and image repository. |
 | `network` / `subnetwork` | `sdv-network` / `sdv-subnet` | Platform VPC (`config.network` / `config.subnetwork` take precedence if injected). |
 | `qtAccountSecretName` | `squish-qt-account` | Secret Manager secret with the Qt Account (JSON `{"email": ..., "password": ...}`) that licenses Squish. |
+| `build.baseImage` | `""` | Default `baseImage` of `squish-workstation-init` (empty: `horizon-desktop:latest` of the platform project). |
 | `build.installerUrl` / `build.installerSha256` | `""` / `""` | Default `installerUrl` / `installerSha256` of `squish-workstation-init` (empty: the release pinned in `image/Dockerfile`). |
 | `createCluster` | `true` | Create the dedicated `WorkstationCluster` `clusterName`. Set `false` to attach the configuration to `existingClusterExternal`. |
 | `existingClusterExternal` | `""` | Existing cluster in the same region, `projects/<id>/locations/<region>/workstationClusters/<cluster>` (e.g. `sdv-cloud-ws-cluster`). Required when `createCluster` is `false`; the workflows then use its name. |
 | `artifactRepository` | `squish-workstation` | Artifact Registry repository for the Squish image; the VM SA needs `artifactregistry.reader` on it. |
+| `imageName` / `imageTag` | `squish` / `latest` | Image the WorkstationConfig runs (and `squish-workstation-init` pushes by default). |
 | `creators` | `[]` | Principals allowed to create workstations, e.g. `group:qa@example.com`. Only applied when `kcc.projectIamBindings.enabled` is true. |
 | `workstation.machineType` | `e2-standard-8` | Workstation machine type. |
 | `workstation.poolSize` | `0` | Pre-started VMs for fast startup (billed while idle). |
+| `workstation.bootDiskSizeGB` | `50` | Boot disk size. |
+| `workstation.enableNestedVirtualization` | `false` | Needed to run the Android emulator on the workstation. Requires a machine type that supports nested virtualization (for example N2; E2 does not). |
 | `workstation.disablePublicIPAddresses` | `true` | No external IPs on workstation VMs (`sdv-subnet` has Cloud NAT and Private Google Access). |
 | `workstation.persistentDisk.sizeGB` | `500` | Home disk size. |
 | `workstation.persistentDisk.diskType` | `pd-balanced` | Home disk type. |
@@ -331,6 +338,15 @@ resources; creators can therefore create workstations from any configuration in 
   replace them.
 - **Pruning.** Both child Applications use `automated.prune: true`, so removing an entry from `creators`
   removes its binding.
+
+## Troubleshooting
+
+| Symptom | Check / fix |
+| :--- | :--- |
+| `squish-workstation-init` fails in `check-prerequisites` | The step prints the reason: unreadable or malformed Qt Account secret, missing repository, base image not found (publish *Horizon Desktop* or pass `baseImage`), unreadable `gs://` installer (grant `roles/storage.objectViewer` on the bucket). |
+| Build fails with `sha256sum: ... did NOT match` | `installerSha256` (or `SQUISH_SHA256`) does not belong to the downloaded package. |
+| Squish asks for a license on the workstation | On the workstation: `systemctl status squish-license.service` and `journalctl -u squish-license.service`. Usual causes: missing secret binding for the VM service account (Prerequisites step 4), no internet access (Cloud NAT), or a wrong password in the secret. Restart the service with `sudo systemctl restart squish-license.service` after fixing it. |
+| Workstation does not start or cannot pull the image | `roles/artifactregistry.reader` for the VM service account on `squish-workstation`, and that `squish-workstation-init` has pushed `squish:<squish.imageTag>`. |
 
 ## Disabling the Module
 
