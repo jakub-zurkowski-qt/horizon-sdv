@@ -84,16 +84,31 @@ fetch_license_key() {
 }
 
 
+# Copies stdin to stdout with every occurrence of the literal string $1 replaced by "***".
+# The Squish installer logs the license key verbatim several times (its argument list, "Configuring with
+# Local License Key: <key>", "Checking license: <key>", the squishconfig "--license-key=<key>" call), so
+# its whole output goes through this filter before it reaches the build log.
+mask_secret() {
+  local secret="$1" line
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    printf '%s\n' "${line//"${secret}"/***}"
+  done
+}
+
 install() {
   log "Running Squish installer..."
   (
     umask 022
     mkdir -p "${_SQUISH_TARGET_DIR}" "${_WORK_DIR}/home"
     cd "${_WORK_DIR}"
+    local key
+    key="$(cat "${_LICENSE_KEY_PATH}")"
+    # pipefail (set above) keeps the installer's exit status.
     HOME="${_WORK_DIR}/home" "./${_INSTALLER_NAME}" \
         unattended=1 \
         targetdir="${_SQUISH_TARGET_DIR}" \
-        licensekey="$(cat "${_LICENSE_KEY_PATH}")"
+        license-key="${key}" \
+        2>&1 | mask_secret "${key}"
   )
 }
 
