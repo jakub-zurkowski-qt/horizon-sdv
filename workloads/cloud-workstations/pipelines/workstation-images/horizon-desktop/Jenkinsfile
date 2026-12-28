@@ -35,6 +35,8 @@ pipeline {
     GOOGLE_CLOUD_PROJECT="${env.CLOUD_PROJECT}"
     // BASE_IMAGE comes from job parameter (default: published horizon-preflight:latest).
 
+    // local: run on the utility pool (n2-standard-48): one android node (c2d-highcpu-112) exceeds
+    // this project's C2D_CPUS=100 quota, so the pod stayed Pending (scale.up.error.quota.exceeded).
     // Same android build-node pool pattern as horizon-asfp / horizon-android-studio.
     // Default sdv-node-pool (n1-standard-4, ~12Gi allocatable) cannot schedule a desktop
     // desktop image build; android nodes (c2d-highcpu-112) are autoscaled for this.
@@ -51,7 +53,7 @@ pipeline {
         tolerations:
           - key: workloadType
             operator: Equal
-            value: android
+            value: utility
             effect: "NoSchedule"
         affinity:
           podAntiAffinity:
@@ -72,13 +74,13 @@ pipeline {
             privileged: true
           resources:
             limits:
-              cpu: 98000m
-              memory: 180000Mi
+              cpu: 40000m
+              memory: 150000Mi
             requests:
-              cpu: 98000m
-              memory: 180000Mi
+              cpu: 40000m
+              memory: 150000Mi
         nodeSelector:
-          workloadLabel: android
+          workloadLabel: utility
     """.stripIndent()
   }
 
