@@ -58,7 +58,7 @@ squish:
   artifactRepository: squish-workstation
   imageName: squish
   imageTag: latest
-  licenseSecretName: squish-license-key
+  qtAccountSecretName: squish-qt-account
   build:
     baseImage: ""
     installerUrl: ""

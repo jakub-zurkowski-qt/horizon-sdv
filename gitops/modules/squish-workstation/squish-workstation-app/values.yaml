@@ -35,7 +35,7 @@ squish:
   imageName: squish
   imageTag: latest
   serviceAccountId: squish-workstation-vm
-  licenseSecretName: squish-license-key
+  qtAccountSecretName: squish-qt-account
   creators: []
   workstation:
     machineType: e2-standard-8

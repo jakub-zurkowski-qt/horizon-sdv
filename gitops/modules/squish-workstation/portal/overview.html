@@ -72,15 +72,18 @@ limitations under the License. -->
   <div class="card">
     <h2>Prerequisites</h2>
     <ul>
-      <li>A Squish license key (request a free trial from The Qt Group on the
+      <li>A Qt Account with a Squish license (request a free trial from The Qt Group on the
         <a href="https://www.qt.io/quality-assurance/squish" target="_blank" rel="noopener">Squish product page</a>),
-        stored in Secret Manager as <code>squish-license-key</code>:
-        <pre>printf '%s' "$SQUISH_LICENSE_KEY" | \
-  gcloud secrets create squish-license-key \
+        stored in Secret Manager as JSON in <code>squish-qt-account</code>. Use a dedicated account: every
+        workstation user is logged in with it.
+        <pre>jq -n --arg email "$QT_EMAIL" --arg password "$QT_PASSWORD" '{email: $email, password: $password}' | \
+  gcloud secrets create squish-qt-account \
     --project="$PROJECT_ID" --replication-policy=automatic --data-file=-</pre>
       </li>
       <li>The <code>horizon-gnome</code> base image, published by the Jenkins job
         <em>Cloud Workstations &gt; Workstation Images &gt; Horizon GNOME</em>.</li>
+      <li>Internet access from the workstations (Horizon's Cloud NAT): Squish is licensed through the Qt Account at
+        every workstation start.</li>
       <li><strong>IAM bindings (administrator):</strong> grant the workstation VM service account and the
         workstation creators the IAM bindings documented in the module <code>README.md</code>
         (Config Connector IAM bindings are disabled by default).</li>
@@ -100,7 +103,7 @@ limitations under the License. -->
   <div class="card">
     <h2>Capabilities</h2>
     <ul>
-      <li><strong>Squish preinstalled:</strong> under <code>/opt/qt/squish</code>, linked as <code>~/squish</code>, licensed automatically at startup.</li>
+      <li><strong>Squish preinstalled:</strong> under <code>/opt/qt/squish</code>, linked as <code>~/squish</code>, licensed automatically at startup with the platform's Qt Account.</li>
       <li><strong>Persistent home:</strong> 500 GB <code>pd-balanced</code> disk per workstation (retained on deletion).</li>
       <li><strong>On-demand VMs:</strong> <code>e2-standard-8</code> without external IPs; no pre-started pool VMs by default (<code>poolSize: 0</code>).</li>
     </ul>

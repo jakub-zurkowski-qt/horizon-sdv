@@ -58,7 +58,7 @@ holds no pods), in Argo CD sync-wave order. Every resource except the `squish.cr
 | :--- | :--- | :--- |
 | 1 | `ArtifactRegistryRepository` `squish-workstation` | Docker repository for the Squish image. |
 | 1 | `IAMServiceAccount` `squish-workstation-vm` | Service account of the workstation VMs. |
-| 2 | `IAMPolicyMember` (resource level, opt-in) | Only with `squish.kcc.resourceIamBindings.enabled: true`. VM SA: `secretmanager.secretAccessor` on the license secret, `artifactregistry.reader` on the `squish-workstation` repository. |
+| 2 | `IAMPolicyMember` (resource level, opt-in) | Only with `squish.kcc.resourceIamBindings.enabled: true`. VM SA: `secretmanager.secretAccessor` on the Qt Account secret, `artifactregistry.reader` on the `squish-workstation` repository. |
 | 2 | `IAMPolicyMember` (project level, opt-in) | Only with `squish.kcc.projectIamBindings.enabled: true`. VM SA: `logging.logWriter`. Each entry of `squish.creators`: `workstations.workstationCreator` and `workstations.operationViewer`. |
 | 3 | `WorkstationCluster` `squish-workstation-cluster` | Only with `squish.createCluster: true` (default). Cluster on the platform VPC (`sdv-network` / `sdv-subnet`). |
 | 4 | `WorkstationConfig` `squish-workstation-config` | Machine type, pool size, persistent home disk, Squish image. |
@@ -68,7 +68,7 @@ Argo Workflows (namespace `{namespacePrefix}workflows`, exposed in the Developer
 | WorkflowTemplate | Sensor | Purpose |
 | :--- | :--- | :--- |
 | `squish-workstation-init` | `webhook-squish-workstation-init` | Checks prerequisites, then builds and pushes the Squish image with `common-docker-image-build`. |
-| `squish-workstation-execute` | `webhook-squish-workstation-execute` | Smoke test (`admin` role): starts a `squish-smoke-*` test workstation and verifies the Squish license and installation. |
+| `squish-workstation-execute` | `webhook-squish-workstation-execute` | Smoke test (`admin` role): starts a `squish-smoke-*` test workstation and verifies the Squish installation and Qt Account login. |
 
 **Hard dependency:** `workloads-common` (provides the `common-docker-image-build` and
 `prepare-pipeline-git-creds` ClusterWorkflowTemplates). It is enabled automatically.
@@ -91,51 +91,70 @@ The Squish layer (`image/`) follows the Horizon GNOME hook model
 (see [Workstation Images](../../../docs/workloads/cloud-workstations/workstation_images.md)):
 
 - `post-install-hooks.d/01_install_squish.sh` (image build): downloads the Squish installer (`https://` with
-  curl, `gs://` with gcloud), verifies its SHA-256 checksum, reads the license key from Secret Manager, runs the
-  unattended install into `/opt/qt/squish` from a private temporary directory (with a temporary `HOME`) and
-  removes that directory on exit, so neither the license key nor the installer's `~/.squish-license` ends up in
-  the image layer. Only the secret *name* is stored in the image (`/opt/qt/.squish-gcp-license-secret`).
+  curl, `gs://` with gcloud), verifies its SHA-256 checksum, reads the Qt Account from Secret Manager and runs the
+  unattended install (`license-qt-account=1 telemetry=0`, credentials in `QT_ACCOUNT_LOGIN_EMAIL` /
+  `QT_ACCOUNT_LOGIN_PASSWORD`, never on the command line) into `/opt/qt/squish` from a private temporary directory
+  (with a temporary `HOME`). The installer output is filtered so that the e-mail address and password are shown as
+  `***`. On exit the hook stops the Qt License Service daemon (`qtlicd`) the installer started and removes the
+  temporary directory, so neither the credentials nor the build user's Qt License Service login end up in the image
+  layer. Only the secret *name* is stored in the image (`/opt/qt/.squish-gcp-qt-account-secret`).
 - `Dockerfile`: `configure_workstation.sh` only logs a warning when a hook fails, so the build asserts afterwards
-  that `/opt/qt/squish/bin` and the secret reference exist and that no `/root/.squish-license`, `/root/.squish`
-  or `/tmp/squish-license-key` is left. Build settings (`GCP_PROJECT`, `SQUISH_*`, `EXTRA_PKGS`, `CURL_OPTS`)
-  are build arguments only and are not exported into the runtime image.
+  that `/opt/qt/squish/bin` and the secret reference exist and that no `/root/.squish-license`, `/root/.squish`,
+  `/root/.local/share/Qt` or running `qtlicd` is left. Build settings (`GCP_PROJECT`, `SQUISH_*`, `EXTRA_PKGS`,
+  `CURL_OPTS`) are build arguments only and are not exported into the runtime image.
 - `etc/workstation-startup.d/200_setting-squish.sh` (each workstation start, before systemd): links `~/squish` to
   `/opt/qt/squish`. It runs while the base image's boot firewall (`traffic_control.sh block`) still drops all
   non-loopback input, so it does nothing that needs the network.
 - `etc/systemd/system/squish-license.service` → `/usr/local/sbin/fetch-squish-license.sh` (each workstation start,
-  after `permit-traffic.service` and `user-setup.service`): reads the license key from Secret Manager (project from
-  `GOOGLE_CLOUD_PROJECT` or the metadata server, with retries) into `~/.squish-license` (owned by the workstation
-  user, mode 600). The key is passed to `jq` on stdin, never on the command line.
+  after `permit-traffic.service` and `user-setup.service`): reads the Qt Account from Secret Manager (project from
+  `GOOGLE_CLOUD_PROJECT` or the metadata server, with retries) and runs
+  `squishconfig --license-qt-account --login --disable-telemetry` as the workstation user. That configures the
+  user's Qt License Service (`~/.local/share/Qt/qtlicd`) and writes `~/.squish-license`. The credentials reach
+  `squishconfig` on stdin and then only its environment, never a command line, and are masked in its output.
+  Qt Account licensing needs internet access from the workstation (Horizon's Cloud NAT on `sdv-network`).
 
 ## Prerequisites
 
-1. **Squish license key in Secret Manager.** Request a license (or a free trial) from The Qt Group on the
-   [Squish product page](https://www.qt.io/quality-assurance/squish), then store the key in the platform
-   project. The default secret name is `squish-license-key` (`squish.licenseSecretName`):
+1. **Qt Account in Secret Manager.** Squish (9.3 or later) is licensed through a Qt Account that holds a Squish
+   license (request one, or a free trial, from The Qt Group on the
+   [Squish product page](https://www.qt.io/quality-assurance/squish)). Store the account's e-mail address and
+   password as JSON in the platform project. The default secret name is `squish-qt-account`
+   (`squish.qtAccountSecretName`):
 
    ```bash
-   printf '%s' "${SQUISH_LICENSE_KEY}" | \
-     gcloud secrets create squish-license-key \
+   read -r -p 'Qt Account e-mail: ' QT_EMAIL; read -r -s -p 'Password: ' QT_PASSWORD; echo
+   jq -n --arg email "${QT_EMAIL}" --arg password "${QT_PASSWORD}" '{email: $email, password: $password}' | \
+     gcloud secrets create squish-qt-account \
        --project="${PROJECT_ID}" --replication-policy=automatic --data-file=-
+   unset QT_PASSWORD
    ```
 
-   Never commit license keys to the repository. The `workflow-executor` service account (image build) already
-   has project-level Secret Manager access; the workstation VM service account is granted
-   `roles/secretmanager.secretAccessor` on this secret only, through the module.
+   Use a dedicated account for the platform that holds only the Squish license: every workstation user is logged in
+   with it and, with `sudo` and the VM service account, can read the password (see [Security Model](#security-model)).
+   Never commit credentials to the repository. The `workflow-executor`
+   service account (image build) already has project-level Secret Manager access; the workstation VM service
+   account needs `roles/secretmanager.secretAccessor` on this secret only (step 4).
 
-2. **Horizon GNOME base image.** The Squish image is layered on
+   To change the password, add a new secret version. Workstations use it at their next start; the image does not
+   need to be rebuilt.
+
+2. **Internet access from the workstations.** Qt Account licensing contacts The Qt Company's license service at
+   every workstation start. Workstation VMs have no external IP addresses (`workstation.disablePublicIPAddresses`),
+   so they reach the internet through the platform's Cloud NAT on `sdv-network`, which Horizon creates by default.
+
+3. **Horizon GNOME base image.** The Squish image is layered on
    `<region>-docker.pkg.dev/<project>/horizon-sdv/cloud-ws-images/horizon-gnome:latest`. Publish it with the
    Jenkins job *Cloud Workstations > Workstation Images > Horizon GNOME* (or *Workstation Image Chain*), or
    pass another image as the `baseImage` workflow parameter.
 
-3. **IAM bindings (administrator).** By default the module creates no IAM bindings: Horizon's cluster-mode
+4. **IAM bindings (administrator).** By default the module creates no IAM bindings: Horizon's cluster-mode
    Config Connector service account `gke-config-connector-sa` (`roles/editor`) has no `*.setIamPolicy`
    permission, and granting it IAM administration would let any chart create arbitrary bindings. An administrator
    pre-provisions them once, after enabling the module (wave 1 creates the VM service account and the repository):
 
    | Member | Role | Resource |
    | :--- | :--- | :--- |
-   | `serviceAccount:squish-workstation-vm@<project>.iam.gserviceaccount.com` | `roles/secretmanager.secretAccessor` | secret `squish-license-key` |
+   | `serviceAccount:squish-workstation-vm@<project>.iam.gserviceaccount.com` | `roles/secretmanager.secretAccessor` | secret `squish-qt-account` |
    | `serviceAccount:squish-workstation-vm@<project>.iam.gserviceaccount.com` | `roles/artifactregistry.reader` | repository `squish-workstation` |
    | `serviceAccount:squish-workstation-vm@<project>.iam.gserviceaccount.com` | `roles/logging.logWriter` | project |
    | each workstation creator (user or group) | `roles/workstations.workstationCreator` | project |
@@ -143,7 +162,7 @@ The Squish layer (`image/`) follows the Horizon GNOME hook model
 
    ```bash
    VM_SA="serviceAccount:squish-workstation-vm@${PROJECT_ID}.iam.gserviceaccount.com"
-   gcloud secrets add-iam-policy-binding squish-license-key \
+   gcloud secrets add-iam-policy-binding squish-qt-account \
      --project="${PROJECT_ID}" --member="${VM_SA}" --role=roles/secretmanager.secretAccessor
    gcloud artifacts repositories add-iam-policy-binding squish-workstation \
      --project="${PROJECT_ID}" --location="${REGION}" --member="${VM_SA}" --role=roles/artifactregistry.reader
@@ -153,9 +172,9 @@ The Squish layer (`image/`) follows the Horizon GNOME hook model
    done
    ```
 
-   Without the secret binding the workstation starts but has no `~/.squish-license`; without the repository
-   binding it cannot pull the Squish image; without `roles/logging.logWriter` it does not ship its logs to Cloud
-   Logging.
+   Without the secret binding the workstation starts but Squish is not licensed (no `~/.squish-license`); without
+   the repository binding it cannot pull the Squish image; without `roles/logging.logWriter` it does not ship its
+   logs to Cloud Logging.
 
    To let Config Connector manage the bindings instead, opt in explicitly:
    - `squish.kcc.resourceIamBindings.enabled: true` (secret and repository bindings) requires that
@@ -196,8 +215,9 @@ horizon workflow submit --module squish-workstation --template squish-workstatio
 | `installerSha256` | `squish.build.installerSha256` (empty) | SHA-256 of that installer (64 lowercase hex characters). |
 
 The image contains Squish for Android: `image/Dockerfile` pins the 9.3.1 release (`SQUISH_DOWNLOAD_URL`,
-`SQUISH_SHA256`). Re-run the workflow to update Squish (change both values in `image/Dockerfile`) or to pick up a
-new base image. Running workstations use the new image after their next start.
+`SQUISH_SHA256`). Qt Account licensing needs Squish 9.3 or later, so `installerUrl` must not point to an older
+package. Re-run the workflow to update Squish (change both values in `image/Dockerfile`) or to pick up a new base
+image. Running workstations use the new image after their next start.
 
 To build with a package that is not published yet, upload it to a private bucket in the platform project and
 pass its `gs://` URL and checksum (as workflow parameters, or as `squish.build.installerUrl` /
@@ -230,13 +250,15 @@ gcloud workstations start my-squish \
   --config=squish-workstation-config --cluster=squish-workstation-cluster --region="${REGION}"
 ```
 
-Squish is installed in `/opt/qt/squish` (linked as `~/squish`); the license file is `~/.squish-license`.
-See the [Squish documentation](https://doc.qt.io/squish/) to get started.
+Squish is installed in `/opt/qt/squish` (linked as `~/squish`). At every start, `squish-license.service` logs
+the workstation user in with the platform's Qt Account (`~/.squish-license`, `~/.local/share/Qt/qtlicd`), so no
+license dialog appears. See the [Squish documentation](https://doc.qt.io/squish/) to get started.
 
 ## Smoke Test
 
 `squish-workstation-execute` creates the workstation `squish-smoke-test` (if missing), starts it and checks over
-SSH that `~/.squish-license` and `~/squish` exist. It runs as `workflow-executor-elevated`
+SSH that `~/squish` exists and that `squish-license.service` (the Qt Account login of this boot) succeeded; it fails
+early when the unit has failed. It runs as `workflow-executor-elevated`
 (`roles/workstations.admin`), so:
 
 - Submitting it requires the `admin` role (`horizon-sdv.io/required-role: admin`, enforced by the Horizon API when
@@ -248,7 +270,7 @@ SSH that `~/.squish-license` and `~/squish` exist. It runs as `workflow-executor
 | Parameter | Default | Description |
 | :--- | :--- | :--- |
 | `workstationId` | `squish-smoke-test` | Test workstation ID (`squish-smoke-[a-z0-9-]{0,49}[a-z0-9]`). |
-| `verifySquish` | `true` | Check the Squish license and installation over SSH. |
+| `verifySquish` | `true` | Check over SSH that Squish is installed and the Qt Account login succeeded. |
 | `deleteWorkstation` | `false` | Delete the workstation afterwards. Its home disk is retained (`reclaimPolicy: RETAIN`) and must be deleted manually. |
 
 ## Configuration
@@ -259,7 +281,7 @@ Edit the `squish` block in [`values.yaml`](./values.yaml):
 | :--- | :--- | :--- |
 | `region` | `config.region` | Region of the cluster, config and image repository. |
 | `network` / `subnetwork` | `sdv-network` / `sdv-subnet` | Platform VPC (`config.network` / `config.subnetwork` take precedence if injected). |
-| `licenseSecretName` | `squish-license-key` | Secret Manager secret with the Squish license key. |
+| `qtAccountSecretName` | `squish-qt-account` | Secret Manager secret with the Qt Account (JSON `{"email": ..., "password": ...}`) that licenses Squish. |
 | `build.installerUrl` / `build.installerSha256` | `""` / `""` | Default `installerUrl` / `installerSha256` of `squish-workstation-init` (empty: the release pinned in `image/Dockerfile`). |
 | `createCluster` | `true` | Create the dedicated `WorkstationCluster` `clusterName`. Set `false` to attach the configuration to `existingClusterExternal`. |
 | `existingClusterExternal` | `""` | Existing cluster in the same region, `projects/<id>/locations/<region>/workstationClusters/<cluster>` (e.g. `sdv-cloud-ws-cluster`). Required when `createCluster` is `false`; the workflows then use its name. |
@@ -272,7 +294,7 @@ Edit the `squish` block in [`values.yaml`](./values.yaml):
 | `workstation.persistentDisk.diskType` | `pd-balanced` | Home disk type. |
 | `workstation.idleTimeout` / `runningTimeout` | `1200s` / `43200s` | Automatic shutdown timers. |
 | `deletionPolicy` | `abandon` | KCC deletion policy for the repository, VM service account and its bindings, cluster and config (see below). |
-| `kcc.resourceIamBindings.enabled` | `false` | Let Config Connector create the VM bindings on the license secret and the repository. See [Prerequisites](#prerequisites). |
+| `kcc.resourceIamBindings.enabled` | `false` | Let Config Connector create the VM bindings on the Qt Account secret and the repository. See [Prerequisites](#prerequisites). |
 | `kcc.projectIamBindings.enabled` | `false` | Let Config Connector create the project-level bindings (`logging.logWriter`, `creators`). See [Prerequisites](#prerequisites). |
 
 The `creators` grants are project-wide because Config Connector cannot bind IAM on `WorkstationConfig`
@@ -284,12 +306,18 @@ resources; creators can therefore create workstations from any configuration in 
   its service account IAM administration would let any chart grant arbitrary roles. All IAM bindings are
   therefore opt-in (`squish.kcc.resourceIamBindings.enabled`, `squish.kcc.projectIamBindings.enabled`, both
   `false`) and otherwise pre-provisioned by an administrator.
-- **Least privilege for the workstation VM.** The VM service account is meant to read only the license secret and
+- **Least privilege for the workstation VM.** The VM service account is meant to read only the Qt Account secret and
   pull only from the `squish-workstation` repository (resource-level bindings). Workstation VMs have no external
   IP addresses by default.
-- **No license in the image.** The license key is read at build time into a private temporary directory that is
-  removed on exit, and the build fails if license files remain. At runtime the key is fetched again into the
-  user's `~/.squish-license` (mode 600) by a systemd unit, without exposing it on a command line.
+- **No credentials in the image or the logs.** The Qt Account is read at build time into a private temporary
+  directory that is removed on exit (together with the build user's Qt License Service login), and the build fails
+  if license files or a `qtlicd` daemon remain. The installer output is masked. At runtime a systemd unit logs the
+  workstation user in with the same account, without exposing the credentials on a command line or in the journal.
+  Anyone who can read the secret (the workstation VM service account, project Secret Manager readers) can use the
+  account. **This includes every workstation user**: the user has passwordless `sudo` and the VM service account's
+  token from the metadata server, so they can read the secret (and the account e-mail is in
+  `~/.local/share/Qt/qtlicd/logs/qtlicd.log`). Use a dedicated Qt Account that holds only the Squish license, never
+  a personal account, and rotate its password when users leave (see Prerequisites).
 - **Validated workflow input.** `squish-workstation-init` accepts only base images from the platform project's
   Artifact Registry, validates `imageTag`, and accepts `installerUrl` only as a well-formed `https://` or `gs://`
   URL together with a SHA-256 before anything is passed to the BuildKit build; the installer is always

@@ -12,13 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# squish-workstation-init: validates the parameters, verifies prerequisites (license secret, Artifact Registry
+# squish-workstation-init: validates the parameters, verifies prerequisites (Qt Account secret, Artifact Registry
 #   repository, base image) and
 #   builds/pushes the Squish workstation image with the common-docker-image-build ClusterWorkflowTemplate
 #   (workloads-common). Run once after enabling the module and whenever the image should be rebuilt.
 # squish-workstation-execute: smoke test (admin only). Creates (if missing) and starts a test workstation
-#   (ID restricted to squish-smoke-*) from the Squish WorkstationConfig, checks that the Squish license and
-#   installation are present; the onExit handler stops (and optionally deletes) it, also on abort or eviction.
+#   (ID restricted to squish-smoke-*) from the Squish WorkstationConfig, checks that Squish is installed and
+#   licensed (squish-license.service active); the onExit handler stops (and optionally deletes) it, also on abort or eviction.
 # Argo Events: Sensors webhook-squish-workstation-init / webhook-squish-workstation-execute (templates/sensors.yaml).
 {{- $umbrellaCreds := include "squish-workstation-wf.umbrellaCreds" . }}
 {{- $dockerArtifactPathName := printf "%s/%s" .Values.squish.artifactRepository .Values.squish.imageName }}
@@ -113,7 +113,7 @@ spec:
                     BASE_IMAGE={{ "{{" }}workflow.parameters.baseImage{{ "}}" }}
                     GCP_PROJECT={{ .Values.gcpProjectId }}
                     GCP_REGION={{ .Values.squish.region }}
-                    SQUISH_GCP_LICENSE_SECRET={{ .Values.squish.licenseSecretName }}
+                    SQUISH_GCP_QT_ACCOUNT_SECRET={{ .Values.squish.qtAccountSecretName }}
                     {{ "{{" }}tasks.check-prerequisites.outputs.parameters.installerBuildArgs{{ "}}" }}
                 - name: platform
                   value: linux/amd64
@@ -145,8 +145,8 @@ spec:
             value: {{ .Values.gcpProjectId | quote }}
           - name: REGION
             value: {{ .Values.squish.region | quote }}
-          - name: LICENSE_SECRET
-            value: {{ .Values.squish.licenseSecretName | quote }}
+          - name: QT_ACCOUNT_SECRET
+            value: {{ .Values.squish.qtAccountSecretName | quote }}
           - name: REPOSITORY
             value: {{ .Values.squish.artifactRepository | quote }}
           - name: BASE_IMAGE
@@ -198,11 +198,20 @@ spec:
             else
               echo "Using the Squish installer pinned in the module's image/Dockerfile."
             fi
-            echo "Checking access to Secret Manager secret '${LICENSE_SECRET}' (value is not printed)..."
-            if ! gcloud secrets versions access latest --secret="${LICENSE_SECRET}" --project="${PROJECT}" > /dev/null; then
-              echo "ERROR: cannot read secret '${LICENSE_SECRET}'. Create it with your Squish license key (see module README)."
+            echo "Checking access to Secret Manager secret '${QT_ACCOUNT_SECRET}' (value is not printed)..."
+            # Shape check in plain bash (the cloud-sdk:slim image has neither jq nor python3 on PATH); the image build
+            # parses the JSON properly with jq. The value stays in this shell and is never printed.
+            if ! QT_ACCOUNT_JSON="$(gcloud secrets versions access latest --secret="${QT_ACCOUNT_SECRET}" --project="${PROJECT}")"; then
+              echo "ERROR: cannot read secret '${QT_ACCOUNT_SECRET}'. Create it with the Qt Account that licenses Squish (see module README)."
               exit 1
             fi
+            for QT_ACCOUNT_KEY in email password; do
+              if [[ ! "${QT_ACCOUNT_JSON}" =~ \"${QT_ACCOUNT_KEY}\"[[:space:]]*:[[:space:]]*\"[^\"] ]]; then
+                echo "ERROR: secret '${QT_ACCOUNT_SECRET}' is not JSON {\"email\": \"...\", \"password\": \"...\"} (no non-empty '${QT_ACCOUNT_KEY}')."
+                exit 1
+              fi
+            done
+            unset QT_ACCOUNT_JSON
             echo "Checking Artifact Registry repository '${REPOSITORY}' in ${REGION}..."
             if ! gcloud artifacts repositories describe "${REPOSITORY}" --location="${REGION}" --project="${PROJECT}" > /dev/null; then
               echo "ERROR: repository '${REPOSITORY}' not found. Check that Argo CD Application mod-{{ .Values.parentModuleName }}-squish-workstation-app is Synced/Healthy."
@@ -260,7 +269,7 @@ spec:
         description: "ID of the test workstation (created from the Squish WorkstationConfig if it does not exist). Must start with squish-smoke-; max 63 characters [a-z0-9-], not ending with '-'."
       - name: verifySquish
         value: "true"
-        description: "When true, check over SSH that the Squish license and installation are present on the workstation."
+        description: "When true, check over SSH that Squish is installed and squish-license.service (Qt Account login) succeeded."
       - name: deleteWorkstation
         value: "false"
         description: "When true, delete the test workstation afterwards. Its home disk is retained (reclaimPolicy RETAIN) and must be deleted manually."
@@ -363,17 +372,32 @@ spec:
               printf 'Host *\n  StrictHostKeyChecking accept-new\n  UserKnownHostsFile %s/.ssh/known_hosts\n' "${HOME}" \
                 > "${HOME}/.ssh/config"
             )
-            # squish-license.service fetches the license only after the boot firewall is lifted, so retry.
+            # squish-license.service logs the user in to the Qt Account only after the boot firewall is lifted, so
+            # retry. Check the unit of this boot, not ~/.squish-license: that file is on the persistent home disk and
+            # survives a failed login.
+            CHECK_CMD='if systemctl is-active --quiet squish-license.service && test -e ~/squish; then
+                         echo SQUISH_READY
+                       elif systemctl is-failed --quiet squish-license.service; then
+                         echo SQUISH_LICENSE_FAILED
+                       fi'
             for attempt in $(seq 1 20); do
-              if gcloud workstations ssh "${WORKSTATION}" "${WS_ARGS[@]}" \
-                  --command='test -s ~/.squish-license && test -e ~/squish && echo SQUISH_READY' | grep -q SQUISH_READY; then
-                echo "Smoke test passed: Squish license and installation found on '${WORKSTATION}'."
-                exit 0
-              fi
+              STATUS="$(gcloud workstations ssh "${WORKSTATION}" "${WS_ARGS[@]}" --command="${CHECK_CMD}" || true)"
+              case "${STATUS}" in
+                *SQUISH_READY*)
+                  echo "Smoke test passed: Squish is installed and licensed with the Qt Account on '${WORKSTATION}'."
+                  exit 0
+                  ;;
+                *SQUISH_LICENSE_FAILED*)
+                  echo "ERROR: squish-license.service failed on '${WORKSTATION}' (Qt Account login)."
+                  echo "Check 'journalctl -u squish-license.service' on the workstation."
+                  exit 1
+                  ;;
+              esac
               echo "Squish not ready yet (attempt ${attempt}/20); retrying in 15s..."
               sleep 15
             done
-            echo "ERROR: ~/.squish-license or ~/squish missing on '${WORKSTATION}'. Check the workstation startup logs."
+            echo "ERROR: squish-license.service not active or ~/squish missing on '${WORKSTATION}'."
+            echo "Check 'journalctl -u squish-license.service' and the workstation startup logs."
             exit 1
     - name: cleanup-workstation
       retryStrategy:

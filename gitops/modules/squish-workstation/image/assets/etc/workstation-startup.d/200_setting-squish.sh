@@ -20,8 +20,8 @@ set -euo pipefail
 source "/google/scripts/common.sh"
 
 # Runs as root from /etc/workstation-startup.d, before systemd starts and while the boot firewall
-# (traffic_control.sh block) still drops all non-loopback input: only offline steps belong here. The license key is
-# fetched from Secret Manager later by squish-license.service (/usr/local/sbin/fetch-squish-license.sh).
+# (traffic_control.sh block) still drops all non-loopback input: only offline steps belong here. The Qt Account
+# login is done later by squish-license.service (/usr/local/sbin/fetch-squish-license.sh).
 
 _HOME_DIR="/home/${WORKSTATION_USER}"
 _SQUISH_DIR="/opt/qt/squish"

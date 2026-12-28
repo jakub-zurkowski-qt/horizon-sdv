@@ -17,7 +17,7 @@
 # (gke-config-connector-sa, roles/editor) holds no *.setIamPolicy permission; an unconditional binding would fail
 # with 403 and block the later sync waves (WorkstationCluster, WorkstationConfig). When disabled, an administrator
 # pre-provisions the bindings (see README "Prerequisites"):
-# - squish.kcc.resourceIamBindings.enabled: VM bindings scoped to the license secret and the image repository
+# - squish.kcc.resourceIamBindings.enabled: VM bindings scoped to the Qt Account secret and the image repository
 #   (needs secretmanager.secrets.setIamPolicy / artifactregistry.repositories.setIamPolicy on those resources).
 # - squish.kcc.projectIamBindings.enabled: roles/logging.logWriter for the VM and the squish.creators self-service
 #   roles (needs resourcemanager.projects.setIamPolicy).
@@ -41,11 +41,11 @@ spec:
   description: "Runs Squish Cloud Workstation VMs (Horizon SDV module {{ .Values.parentModuleName }})"
 {{- if ((.Values.squish.kcc | default dict).resourceIamBindings | default dict).enabled }}
 ---
-# License key read at workstation start (squish-license.service, /usr/local/sbin/fetch-squish-license.sh).
+# Qt Account read at workstation start (squish-license.service, /usr/local/sbin/fetch-squish-license.sh).
 apiVersion: iam.cnrm.cloud.google.com/v1beta1
 kind: IAMPolicyMember
 metadata:
-  name: {{ .Values.parentModuleName }}-vm-license-secret-accessor
+  name: {{ .Values.parentModuleName }}-vm-qt-account-secret-accessor
   namespace: {{ .Values.namespace }}
   annotations:
     argocd.argoproj.io/sync-wave: "2"
@@ -61,7 +61,7 @@ spec:
   resourceRef:
     apiVersion: secretmanager.cnrm.cloud.google.com/v1beta1
     kind: SecretManagerSecret
-    external: projects/{{ .Values.gcpProjectId }}/secrets/{{ .Values.squish.licenseSecretName }}
+    external: projects/{{ .Values.gcpProjectId }}/secrets/{{ .Values.squish.qtAccountSecretName }}
 ---
 # Pull the Squish image from Artifact Registry when a workstation starts.
 apiVersion: iam.cnrm.cloud.google.com/v1beta1

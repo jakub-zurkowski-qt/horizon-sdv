@@ -42,7 +42,7 @@ ARG GCP_REGION="us-central1"
 # Squish installer: https:// (public release) or gs:// (private bucket, read with the build's service account). The
 # squish-workstation-init parameters installerUrl/installerSha256 override both values together.
 ARG SQUISH_DOWNLOAD_URL="https://d13lb3tujbc8s0.cloudfront.net/squish/squish-9.3.1-android-linux-x86_64.run"
-ARG SQUISH_GCP_LICENSE_SECRET="squish-license-key"
+ARG SQUISH_GCP_QT_ACCOUNT_SECRET="squish-qt-account"
 ARG SQUISH_SHA256="c81c7adc64b00750d96dd1e1320a6400d102fc220b9306c5cdc8bff132fb8776"
 
 # Same runtime variable as the horizon-gnome base image.
@@ -54,18 +54,19 @@ COPY assets/ /
 # Perform centralized workstation configuration (hooks, packages, and integration).
 # Hard build assertions: configure_workstation.sh's run_hooks() only logs a warning when a hook fails, so verify
 # that Squish was installed, that /opt/qt is traversable by the non-root workstation user, that the runtime secret
-# reference is present and that no license material is left.
+# reference is present and that no license material or Qt License Service daemon is left.
 RUN CURL_OPTS="${CURL_OPTS}" \
     EXTRA_PKGS="${EXTRA_PKGS}" \
     GCP_PROJECT="${GCP_PROJECT}" \
     SQUISH_DOWNLOAD_URL="${SQUISH_DOWNLOAD_URL}" \
-    SQUISH_GCP_LICENSE_SECRET="${SQUISH_GCP_LICENSE_SECRET}" \
+    SQUISH_GCP_QT_ACCOUNT_SECRET="${SQUISH_GCP_QT_ACCOUNT_SECRET}" \
     SQUISH_SHA256="${SQUISH_SHA256}" \
     /google/scripts/build/configure_workstation.sh && \
     test -d /opt/qt/squish/bin && \
     test "$(stat -c %a /opt/qt)" = "755" && \
-    test -s /opt/qt/.squish-gcp-license-secret && \
+    test -s /opt/qt/.squish-gcp-qt-account-secret && \
     test -x /usr/local/sbin/fetch-squish-license.sh && \
     ! test -e /root/.squish-license && \
     ! test -e /root/.squish && \
-    ! test -e /tmp/squish-license-key
+    ! test -e /root/.local/share/Qt && \
+    ! pgrep -x qtlicd

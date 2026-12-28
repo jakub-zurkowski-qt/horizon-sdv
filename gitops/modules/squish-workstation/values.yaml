@@ -70,9 +70,10 @@ squish:
   # Workstation VM service account (account ID, 6-30 characters).
   serviceAccountId: squish-workstation-vm
 
-  # Secret Manager secret holding the Squish license key. Must exist before squish-workstation-init runs.
-  # Read at image build time (installer) and at workstation start (~/.squish-license).
-  licenseSecretName: squish-license-key
+  # Secret Manager secret holding the Qt Account used to license Squish, as JSON {"email": "...", "password": "..."}.
+  # Must exist before squish-workstation-init runs. Read at image build time (installer) and at every workstation
+  # start (squishconfig --license-qt-account --login as the workstation user; needs internet access via Cloud NAT).
+  qtAccountSecretName: squish-qt-account
 
   # Principals allowed to create their own Squish workstations (granted project-wide
   # roles/workstations.workstationCreator and roles/workstations.operationViewer via Config Connector when
@@ -108,7 +109,7 @@ squish:
 
   # Config Connector options.
   kcc:
-    # Resource-level IAMPolicyMembers (roles/secretmanager.secretAccessor on the license secret,
+    # Resource-level IAMPolicyMembers (roles/secretmanager.secretAccessor on the Qt Account secret,
     # roles/artifactregistry.reader on the image repository, both for the workstation VM service account).
     # Off by default: Horizon's gke-config-connector-sa (roles/editor) lacks secretmanager.secrets.setIamPolicy and
     # artifactregistry.repositories.setIamPolicy. When false, an administrator pre-provisions these bindings

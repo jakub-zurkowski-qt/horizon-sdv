@@ -13,10 +13,11 @@
 # limitations under the License.
 
 [Unit]
-Description=Fetch Squish license key from Secret Manager
+Description=Log the workstation user in to Squish with the Qt Account from Secret Manager
 Documentation=https://doc.qt.io/squish/
-# Secret Manager is unreachable until permit-traffic.service lifts the boot firewall (traffic_control.sh block drops
-# all non-loopback input, including replies); user-setup.service has fixed the ownership of the home directory.
+# Secret Manager and the Qt Account license service are unreachable until permit-traffic.service lifts the boot
+# firewall (traffic_control.sh block drops all non-loopback input, including replies); user-setup.service has fixed
+# the ownership of the home directory.
 After=permit-traffic.service user-setup.service
 Wants=permit-traffic.service
 
