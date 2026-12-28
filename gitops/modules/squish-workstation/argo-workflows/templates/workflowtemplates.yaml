@@ -45,7 +45,7 @@ spec:
         description: "Where the submit call originated (Horizon); mirrored on workflow label horizon-sdv.io/submitted-from."
       - name: baseImage
         value: {{ include "squish-workstation-wf.baseImage" . | quote }}
-        description: "Full URI of the Horizon GNOME base image the Squish layer is built on. Must be an Artifact Registry image in this project (tag or @sha256 digest)."
+        description: "Full URI of the Horizon Desktop base image the Squish layer is built on. Must be an Artifact Registry image in this project (tag or @sha256 digest)."
       - name: imageTag
         value: {{ .Values.squish.imageTag | quote }}
         description: "Tag for the Squish image. The WorkstationConfig uses squish.imageTag from the module values."
@@ -232,8 +232,8 @@ spec:
                 --format='value(tag)' | grep -xF "${BASE_TAG}" || true)"
             fi
             if [[ -z "${IMAGE_FOUND}" ]]; then
-              echo "ERROR: base image '${BASE_IMAGE}' not found. Publish horizon-gnome with the Jenkins job"
-              echo "'Cloud Workstations > Workstation Images > Horizon GNOME' (or the image chain job), or pass baseImage."
+              echo "ERROR: base image '${BASE_IMAGE}' not found. Publish horizon-desktop with the Jenkins job"
+              echo "'Cloud Workstations > Workstation Images > Horizon Desktop' (or the image chain job), or pass baseImage."
               exit 1
             fi
             echo "Prerequisites OK."

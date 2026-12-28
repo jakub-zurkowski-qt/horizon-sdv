@@ -14,13 +14,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Squish layer on top of the Horizon GNOME Cloud Workstations base image
-# (workloads/cloud-workstations/pipelines/workstation-images/horizon-gnome).
+# Squish layer on top of the Horizon Desktop Cloud Workstations base image
+# (workloads/cloud-workstations/pipelines/workstation-images/horizon-desktop).
 # Built by the squish-workstation-init Argo WorkflowTemplate via the common-docker-image-build
 # ClusterWorkflowTemplate. Squish itself is proprietary software of The Qt Company: it is downloaded
 # at build time (sha256-verified) and is not part of this repository.
 
-# Full URI of the published horizon-gnome image (passed by squish-workstation-init).
+# Full URI of the published horizon-desktop image (passed by squish-workstation-init).
 ARG BASE_IMAGE
 
 FROM ${BASE_IMAGE}
@@ -45,7 +45,7 @@ ARG SQUISH_DOWNLOAD_URL="https://d13lb3tujbc8s0.cloudfront.net/squish/squish-9.3
 ARG SQUISH_GCP_QT_ACCOUNT_SECRET="squish-qt-account"
 ARG SQUISH_SHA256="c81c7adc64b00750d96dd1e1320a6400d102fc220b9306c5cdc8bff132fb8776"
 
-# Same runtime variable as the horizon-gnome base image.
+# Same runtime variable as the horizon-desktop base image.
 ENV GCP_REGION="${GCP_REGION}"
 
 # Merge assets into the container

@@ -18,7 +18,7 @@ Helm chart path: `gitops/modules/squish-workstation`
 
 Self-service [Google Cloud Workstations](https://cloud.google.com/workstations/docs/overview) with
 [Squish](https://www.qt.io/quality-assurance/squish), the GUI test automation tool from The Qt Company,
-preinstalled on the Horizon GNOME desktop. The Artifact Registry repository, workstation VM service account,
+preinstalled on the Horizon Desktop (XFCE, browser access through Selkies). The Artifact Registry repository, workstation VM service account,
 cluster, and configuration are provisioned declaratively with Kubernetes Config Connector (KCC) when the module
 is enabled in the Developer Portal. **No Terraform change is required**: IAM bindings are pre-provisioned by an
 administrator (see [Prerequisites](#prerequisites)) unless KCC IAM management is explicitly opted in.
@@ -78,8 +78,8 @@ There is no Gateway HTTPRoute: workstations are opened through their Cloud Works
 ## Architecture
 
 ```text
-horizon-preflight  →  horizon-gnome  →  squish            (image layers, Artifact Registry)
-                       (Jenkins jobs)    (squish-workstation-init)
+horizon-preflight  →  horizon-desktop  →  squish            (image layers, Artifact Registry)
+                       (Jenkins jobs)      (squish-workstation-init)
 
 Module Manager → mod-squish-workstation
                  ├── mod-squish-workstation-squish-workstation-app  → KCC → GCP (AR, IAM, cluster, config)
@@ -87,7 +87,7 @@ Module Manager → mod-squish-workstation
                  └── mod-squish-workstation-overview                → Developer Portal overview
 ```
 
-The Squish layer (`image/`) follows the Horizon GNOME hook model
+The Squish layer (`image/`) follows the Horizon Desktop hook model
 (see [Workstation Images](../../../docs/workloads/cloud-workstations/workstation_images.md)):
 
 - `post-install-hooks.d/01_install_squish.sh` (image build): downloads the Squish installer (`https://` with
@@ -142,9 +142,9 @@ The Squish layer (`image/`) follows the Horizon GNOME hook model
    every workstation start. Workstation VMs have no external IP addresses (`workstation.disablePublicIPAddresses`),
    so they reach the internet through the platform's Cloud NAT on `sdv-network`, which Horizon creates by default.
 
-3. **Horizon GNOME base image.** The Squish image is layered on
-   `<region>-docker.pkg.dev/<project>/horizon-sdv/cloud-ws-images/horizon-gnome:latest`. Publish it with the
-   Jenkins job *Cloud Workstations > Workstation Images > Horizon GNOME* (or *Workstation Image Chain*), or
+3. **Horizon Desktop base image.** The Squish image is layered on
+   `<region>-docker.pkg.dev/<project>/horizon-sdv/cloud-ws-images/horizon-desktop:latest`. Publish it with the
+   Jenkins job *Cloud Workstations > Workstation Images > Horizon Desktop* (or *Workstation Image Chain*), or
    pass another image as the `baseImage` workflow parameter.
 
 4. **IAM bindings (administrator).** By default the module creates no IAM bindings: Horizon's cluster-mode
@@ -208,7 +208,7 @@ horizon workflow submit --module squish-workstation --template squish-workstatio
 
 | Parameter | Default | Description |
 | :--- | :--- | :--- |
-| `baseImage` | `<region>-docker.pkg.dev/<project>/horizon-sdv/cloud-ws-images/horizon-gnome:latest` | Base image for the Squish layer. Must be an Artifact Registry image in the platform project with a tag or `@sha256:` digest; anything else is rejected. |
+| `baseImage` | `<region>-docker.pkg.dev/<project>/horizon-sdv/cloud-ws-images/horizon-desktop:latest` | Base image for the Squish layer. Must be an Artifact Registry image in the platform project with a tag or `@sha256:` digest; anything else is rejected. |
 | `imageTag` | `latest` | Tag to push (`[A-Za-z0-9_][A-Za-z0-9._-]{0,127}`). The WorkstationConfig uses `squish.imageTag`. |
 | `dryRun` | `false` | Build without pushing. |
 | `installerUrl` | `squish.build.installerUrl` (empty) | Squish installer to use instead of the release pinned in `image/Dockerfile`: `https://<host>/<path>` or `gs://<bucket>/<object>`. Requires `installerSha256`. |

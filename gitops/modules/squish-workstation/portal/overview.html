@@ -63,7 +63,7 @@ limitations under the License. -->
   <p>
     Provides self-service <strong>Google Cloud Workstations</strong> with
     <a href="https://www.qt.io/quality-assurance/squish" target="_blank" rel="noopener">Squish</a>,
-    the GUI test automation tool from The Qt Company, preinstalled on the Horizon GNOME desktop.
+    the GUI test automation tool from The Qt Company, preinstalled on the Horizon Desktop (XFCE, browser access through Selkies).
     The workstation cluster, configuration, and image repository are provisioned declaratively
     with Config Connector when the module is enabled (main environment only).
     Squish is proprietary software of The Qt Company and requires a valid license.
@@ -80,8 +80,8 @@ limitations under the License. -->
   gcloud secrets create squish-qt-account \
     --project="$PROJECT_ID" --replication-policy=automatic --data-file=-</pre>
       </li>
-      <li>The <code>horizon-gnome</code> base image, published by the Jenkins job
-        <em>Cloud Workstations &gt; Workstation Images &gt; Horizon GNOME</em>.</li>
+      <li>The <code>horizon-desktop</code> base image, published by the Jenkins job
+        <em>Cloud Workstations &gt; Workstation Images &gt; Horizon Desktop</em>.</li>
       <li>Internet access from the workstations (Horizon's Cloud NAT): Squish is licensed through the Qt Account at
         every workstation start.</li>
       <li><strong>IAM bindings (administrator):</strong> grant the workstation VM service account and the

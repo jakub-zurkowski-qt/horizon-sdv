@@ -124,9 +124,9 @@ squish:
       enabled: false
 
   build:
-    # Base image for the Squish layer (Horizon GNOME desktop). Empty uses
-    # <region>-docker.pkg.dev/<projectID>/horizon-sdv/cloud-ws-images/horizon-gnome:latest, which is published by
-    # the Jenkins job "Cloud Workstations > Workstation Images > Horizon GNOME" (or the image chain job).
+    # Base image for the Squish layer (Horizon Desktop: XFCE + Selkies). Empty uses
+    # <region>-docker.pkg.dev/<projectID>/horizon-sdv/cloud-ws-images/horizon-desktop:latest, which is published by
+    # the Jenkins job "Cloud Workstations > Workstation Images > Horizon Desktop" (or the image chain job).
     baseImage: ""
     # Squish installer to build with. Empty uses the public release URL and SHA-256 pinned in image/Dockerfile.
     # Set both to use another package, e.g. one uploaded to a private bucket: installerUrl gs://<bucket>/<file>.run

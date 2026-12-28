@@ -87,7 +87,7 @@ spec:
 {{- end }}
 {{- if ((.Values.squish.kcc | default dict).projectIamBindings | default dict).enabled }}
 ---
-# Cloud Logging from the workstation VM (Horizon GNOME base: /google/scripts/cloud_logging_setup.sh).
+# Cloud Logging from the workstation VM (Horizon base images: /google/scripts/cloud_logging_setup.sh).
 apiVersion: iam.cnrm.cloud.google.com/v1beta1
 kind: IAMPolicyMember
 metadata:

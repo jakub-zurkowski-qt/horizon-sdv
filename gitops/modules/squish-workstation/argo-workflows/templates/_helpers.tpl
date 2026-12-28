@@ -14,9 +14,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */ -}}
 
-{{/* Default horizon-gnome base image (published by the Jenkins Cloud Workstations image jobs). */}}
+{{/* Default horizon-desktop base image (published by the Jenkins Cloud Workstations image jobs). */}}
 {{- define "squish-workstation-wf.baseImage" -}}
-{{- .Values.squish.build.baseImage | default (printf "%s-docker.pkg.dev/%s/horizon-sdv/cloud-ws-images/horizon-gnome:latest" .Values.squish.region .Values.gcpProjectId) -}}
+{{- .Values.squish.build.baseImage | default (printf "%s-docker.pkg.dev/%s/horizon-sdv/cloud-ws-images/horizon-desktop:latest" .Values.squish.region .Values.gcpProjectId) -}}
 {{- end -}}
 
 {{/* true when git credentials come from prepare-pipeline-git-creds (scm.authMethod app or userpass). */}}
