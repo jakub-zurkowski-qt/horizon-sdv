@@ -127,3 +127,9 @@ squish:
     # <region>-docker.pkg.dev/<projectID>/horizon-sdv/cloud-ws-images/horizon-gnome:latest, which is published by
     # the Jenkins job "Cloud Workstations > Workstation Images > Horizon GNOME" (or the image chain job).
     baseImage: ""
+    # Squish installer to build with. Empty uses the public release URL and SHA-256 pinned in image/Dockerfile.
+    # Set both to use another package, e.g. one uploaded to a private bucket: installerUrl gs://<bucket>/<file>.run
+    # (the build's service account, gke-argo-workflows-sa, needs roles/storage.objectViewer on the bucket) or an
+    # https:// URL. Also settable per run with the squish-workstation-init parameters installerUrl/installerSha256.
+    installerUrl: ""
+    installerSha256: ""

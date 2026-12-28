@@ -52,6 +52,12 @@ spec:
       - name: dryRun
         value: "false"
         description: "When true, build the image but do not push it."
+      - name: installerUrl
+        value: {{ .Values.squish.build.installerUrl | default "" | quote }}
+        description: "Squish installer to build with: https://... or gs://<bucket>/<object> (private bucket; the build's service account needs roles/storage.objectViewer on it). Empty uses the release pinned in the module's image/Dockerfile. Requires installerSha256."
+      - name: installerSha256
+        value: {{ .Values.squish.build.installerSha256 | default "" | quote }}
+        description: "SHA-256 of the installer given in installerUrl (64 lowercase hex characters)."
   templates:
     - name: run-init
       dag:
@@ -108,9 +114,17 @@ spec:
                     GCP_PROJECT={{ .Values.gcpProjectId }}
                     GCP_REGION={{ .Values.squish.region }}
                     SQUISH_GCP_LICENSE_SECRET={{ .Values.squish.licenseSecretName }}
+                    {{ "{{" }}tasks.check-prerequisites.outputs.parameters.installerBuildArgs{{ "}}" }}
                 - name: platform
                   value: linux/amd64
     - name: check-prerequisites
+      outputs:
+        parameters:
+          # SQUISH_DOWNLOAD_URL/SQUISH_SHA256 build args (validated installerUrl/installerSha256), or empty.
+          - name: installerBuildArgs
+            valueFrom:
+              path: /tmp/installer-build-args
+              default: ""
       retryStrategy:
         limit: 2
         retryPolicy: OnTransientError
@@ -139,6 +153,10 @@ spec:
             value: "{{ "{{" }}workflow.parameters.baseImage{{ "}}" }}"
           - name: IMAGE_TAG
             value: "{{ "{{" }}workflow.parameters.imageTag{{ "}}" }}"
+          - name: INSTALLER_URL
+            value: "{{ "{{" }}workflow.parameters.installerUrl{{ "}}" }}"
+          - name: INSTALLER_SHA256
+            value: "{{ "{{" }}workflow.parameters.installerSha256{{ "}}" }}"
         args:
           - |
             # Validate user-supplied parameters before anything uses them: build-image passes baseImage to
@@ -153,6 +171,32 @@ spec:
             if [[ ! "${IMAGE_TAG}" =~ ${IMAGE_TAG_RE} ]]; then
               echo "ERROR: invalid imageTag. Expected 1-128 characters [A-Za-z0-9_.-], not starting with '.' or '-'."
               exit 1
+            fi
+            # installerUrl/installerSha256 also go to buildctl as build args: allow only well-formed values (no
+            # whitespace or newlines, which would inject further build args) and always both together.
+            INSTALLER_URL_RE='^(https://[A-Za-z0-9.-]+(:[0-9]+)?|gs://[a-z0-9][a-z0-9._-]{1,221}[a-z0-9])/[A-Za-z0-9._~%/+=-]+$'
+            : > /tmp/installer-build-args
+            if [[ -n "${INSTALLER_URL}" || -n "${INSTALLER_SHA256}" ]]; then
+              if [[ ! "${INSTALLER_URL}" =~ ${INSTALLER_URL_RE} ]]; then
+                echo "ERROR: invalid installerUrl. Expected https://<host>/<path> or gs://<bucket>/<object>."
+                exit 1
+              fi
+              if [[ ! "${INSTALLER_SHA256}" =~ ^[a-f0-9]{64}$ ]]; then
+                echo "ERROR: installerUrl requires installerSha256 (64 lowercase hex characters)."
+                exit 1
+              fi
+              if [[ "${INSTALLER_URL}" == gs://* ]]; then
+                echo "Checking installer object '${INSTALLER_URL}'..."
+                if ! gcloud storage objects describe "${INSTALLER_URL}" --format='value(name)' > /dev/null; then
+                  echo "ERROR: cannot read '${INSTALLER_URL}'. Grant the build's service account roles/storage.objectViewer on the bucket (see module README)."
+                  exit 1
+                fi
+              fi
+              echo "Using installer ${INSTALLER_URL} (sha256 ${INSTALLER_SHA256})."
+              printf 'SQUISH_DOWNLOAD_URL=%s\nSQUISH_SHA256=%s\n' "${INSTALLER_URL}" "${INSTALLER_SHA256}" \
+                > /tmp/installer-build-args
+            else
+              echo "Using the Squish installer pinned in the module's image/Dockerfile."
             fi
             echo "Checking access to Secret Manager secret '${LICENSE_SECRET}' (value is not printed)..."
             if ! gcloud secrets versions access latest --secret="${LICENSE_SECRET}" --project="${PROJECT}" > /dev/null; then

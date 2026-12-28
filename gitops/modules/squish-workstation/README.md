@@ -90,11 +90,11 @@ Module Manager → mod-squish-workstation
 The Squish layer (`image/`) follows the Horizon GNOME hook model
 (see [Workstation Images](../../../docs/workloads/cloud-workstations/workstation_images.md)):
 
-- `post-install-hooks.d/01_install_squish.sh` (image build): downloads the Squish installer, verifies its
-  SHA-256 checksum, reads the license key from Secret Manager, runs the unattended install into
-  `/opt/qt/squish` from a private temporary directory (with a temporary `HOME`) and removes that directory on
-  exit, so neither the license key nor the installer's `~/.squish-license` ends up in the image layer. Only the
-  secret *name* is stored in the image (`/opt/qt/.squish-gcp-license-secret`).
+- `post-install-hooks.d/01_install_squish.sh` (image build): downloads the Squish installer (`https://` with
+  curl, `gs://` with gcloud), verifies its SHA-256 checksum, reads the license key from Secret Manager, runs the
+  unattended install into `/opt/qt/squish` from a private temporary directory (with a temporary `HOME`) and
+  removes that directory on exit, so neither the license key nor the installer's `~/.squish-license` ends up in
+  the image layer. Only the secret *name* is stored in the image (`/opt/qt/.squish-gcp-license-secret`).
 - `Dockerfile`: `configure_workstation.sh` only logs a warning when a hook fails, so the build asserts afterwards
   that `/opt/qt/squish/bin` and the secret reference exist and that no `/root/.squish-license`, `/root/.squish`
   or `/tmp/squish-license-key` is left. Build settings (`GCP_PROJECT`, `SQUISH_*`, `EXTRA_PKGS`, `CURL_OPTS`)
@@ -192,9 +192,26 @@ horizon workflow submit --module squish-workstation --template squish-workstatio
 | `baseImage` | `<region>-docker.pkg.dev/<project>/horizon-sdv/cloud-ws-images/horizon-gnome:latest` | Base image for the Squish layer. Must be an Artifact Registry image in the platform project with a tag or `@sha256:` digest; anything else is rejected. |
 | `imageTag` | `latest` | Tag to push (`[A-Za-z0-9_][A-Za-z0-9._-]{0,127}`). The WorkstationConfig uses `squish.imageTag`. |
 | `dryRun` | `false` | Build without pushing. |
+| `installerUrl` | `squish.build.installerUrl` (empty) | Squish installer to use instead of the release pinned in `image/Dockerfile`: `https://<host>/<path>` or `gs://<bucket>/<object>`. Requires `installerSha256`. |
+| `installerSha256` | `squish.build.installerSha256` (empty) | SHA-256 of that installer (64 lowercase hex characters). |
 
-Re-run the workflow to update Squish (change `SQUISH_DOWNLOAD_URL` and `SQUISH_SHA256` in `image/Dockerfile`)
-or to pick up a new base image. Running workstations use the new image after their next start.
+The image contains Squish for Android: `image/Dockerfile` pins the 9.3.1 release (`SQUISH_DOWNLOAD_URL`,
+`SQUISH_SHA256`). Re-run the workflow to update Squish (change both values in `image/Dockerfile`) or to pick up a
+new base image. Running workstations use the new image after their next start.
+
+To build with a package that is not published yet, upload it to a private bucket in the platform project and
+pass its `gs://` URL and checksum (as workflow parameters, or as `squish.build.installerUrl` /
+`squish.build.installerSha256`). The build's service account needs read access to the bucket:
+
+```bash
+gcloud storage buckets create "gs://${PROJECT_ID}-squish-installers" --project="${PROJECT_ID}" \
+  --location="${REGION}" --uniform-bucket-level-access
+gcloud storage cp squish-9.3.1-android-linux-x86_64.run "gs://${PROJECT_ID}-squish-installers/"
+gcloud storage buckets add-iam-policy-binding "gs://${PROJECT_ID}-squish-installers" \
+  --member="serviceAccount:gke-argo-workflows-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
+  --role=roles/storage.objectViewer
+sha256sum squish-9.3.1-android-linux-x86_64.run
+```
 
 ## Creating a Workstation
 
@@ -243,6 +260,7 @@ Edit the `squish` block in [`values.yaml`](./values.yaml):
 | `region` | `config.region` | Region of the cluster, config and image repository. |
 | `network` / `subnetwork` | `sdv-network` / `sdv-subnet` | Platform VPC (`config.network` / `config.subnetwork` take precedence if injected). |
 | `licenseSecretName` | `squish-license-key` | Secret Manager secret with the Squish license key. |
+| `build.installerUrl` / `build.installerSha256` | `""` / `""` | Default `installerUrl` / `installerSha256` of `squish-workstation-init` (empty: the release pinned in `image/Dockerfile`). |
 | `createCluster` | `true` | Create the dedicated `WorkstationCluster` `clusterName`. Set `false` to attach the configuration to `existingClusterExternal`. |
 | `existingClusterExternal` | `""` | Existing cluster in the same region, `projects/<id>/locations/<region>/workstationClusters/<cluster>` (e.g. `sdv-cloud-ws-cluster`). Required when `createCluster` is `false`; the workflows then use its name. |
 | `artifactRepository` | `squish-workstation` | Artifact Registry repository for the Squish image; the VM SA needs `artifactregistry.reader` on it. |
@@ -273,7 +291,9 @@ resources; creators can therefore create workstations from any configuration in 
   removed on exit, and the build fails if license files remain. At runtime the key is fetched again into the
   user's `~/.squish-license` (mode 600) by a systemd unit, without exposing it on a command line.
 - **Validated workflow input.** `squish-workstation-init` accepts only base images from the platform project's
-  Artifact Registry and validates `imageTag` before anything is passed to the BuildKit build;
+  Artifact Registry, validates `imageTag`, and accepts `installerUrl` only as a well-formed `https://` or `gs://`
+  URL together with a SHA-256 before anything is passed to the BuildKit build; the installer is always
+  checksum-verified;
   `squish-workstation-execute` accepts only `squish-smoke-*` workstation IDs.
 - **Elevated smoke test for admins only.** `squish-workstation-execute` runs as `workflow-executor-elevated` and
   requires the `admin` role; its `onExit` handler always stops the test workstation, and both workflows have
@@ -298,5 +318,5 @@ with `gcloud workstations`, then the Artifact Registry repository `squish-workst
 
 The module (charts, manifests, scripts and documentation) is licensed under the Apache License 2.0.
 **Squish is proprietary software of The Qt Company** and requires a valid license. It is not part of this
-repository: the installer is downloaded from The Qt Company at image build time, so nothing is placed in
-`third_party/`.
+repository: the installer is downloaded at image build time (from The Qt Company, or from the operator's private
+bucket with `installerUrl`), so nothing is placed in `third_party/`.

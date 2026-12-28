@@ -61,3 +61,5 @@ squish:
   licenseSecretName: squish-license-key
   build:
     baseImage: ""
+    installerUrl: ""
+    installerSha256: ""

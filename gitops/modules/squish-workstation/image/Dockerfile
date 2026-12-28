@@ -39,9 +39,11 @@ ARG EXTRA_PKGS="\
   libxkbcommon-x11-0"
 ARG GCP_PROJECT=""
 ARG GCP_REGION="us-central1"
-ARG SQUISH_DOWNLOAD_URL="https://d13lb3tujbc8s0.cloudfront.net/squish/squish-9.2.2-android-linux64.run"
+# Squish installer: https:// (public release) or gs:// (private bucket, read with the build's service account). The
+# squish-workstation-init parameters installerUrl/installerSha256 override both values together.
+ARG SQUISH_DOWNLOAD_URL="https://d13lb3tujbc8s0.cloudfront.net/squish/squish-9.3.1-android-linux-x86_64.run"
 ARG SQUISH_GCP_LICENSE_SECRET="squish-license-key"
-ARG SQUISH_SHA256="202758cf795b6cae939d5ba714fd1d31c83478746f0fb1b2ea33ca3881e7669d"
+ARG SQUISH_SHA256="c81c7adc64b00750d96dd1e1320a6400d102fc220b9306c5cdc8bff132fb8776"
 
 # Same runtime variable as the horizon-gnome base image.
 ENV GCP_REGION="${GCP_REGION}"

@@ -26,7 +26,7 @@ SQUISH_DOWNLOAD_URL="${SQUISH_DOWNLOAD_URL}"
 SQUISH_GCP_LICENSE_SECRET="${SQUISH_GCP_LICENSE_SECRET}"
 SQUISH_SHA256="${SQUISH_SHA256}"
 
-_INSTALLER_NAME="squish-android-linux64.run"
+_INSTALLER_NAME="squish-installer.run"
 _QT_DIR="/opt/qt"
 _SQUISH_GCP_LICENSE_SECRET_NAME=".squish-gcp-license-secret"
 _SQUISH_TARGET_DIR="${_QT_DIR}/squish"
@@ -36,19 +36,32 @@ _WORK_DIR="$(mktemp -d)"
 _LICENSE_KEY_PATH="${_WORK_DIR}/squish-license-key"
 
 
-# Download a file and verify its SHA-256 checksum (the Horizon GNOME base has no fetch_assets.sh helper).
+# Download a file and verify its SHA-256 checksum (the Horizon Desktop base has no fetch_assets.sh helper).
+# https:// URLs are fetched with curl; gs:// URLs (a private bucket, e.g. for a release that is not public yet)
+# with gcloud as the build's service account, which then needs roles/storage.objectViewer on the bucket.
 download_and_validate() {
   local url="$1"
   local sha256="$2"
   local output="$3"
-  # shellcheck disable=SC2086
-  curl ${CURL_OPTS} -o "${output}" "${url}"
+  case "${url}" in
+    gs://*)
+      gcloud storage cp --quiet "${url}" "${output}"
+      ;;
+    https://*)
+      # shellcheck disable=SC2086
+      curl ${CURL_OPTS} -o "${output}" "${url}"
+      ;;
+    *)
+      log "ERROR: unsupported installer URL scheme (expected https:// or gs://): ${url}"
+      return 1
+      ;;
+  esac
   echo "${sha256}  ${output}" | sha256sum -c -
 }
 
 
 fetch_installer() {
-  log "Fetching Squish installer..."
+  log "Fetching Squish installer from ${SQUISH_DOWNLOAD_URL}..."
   download_and_validate "${SQUISH_DOWNLOAD_URL}" "${SQUISH_SHA256}" "${_WORK_DIR}/${_INSTALLER_NAME}"
   chmod 700 "${_WORK_DIR}/${_INSTALLER_NAME}"
 }

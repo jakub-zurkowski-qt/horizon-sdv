@@ -58,6 +58,10 @@ spec:
                     - name: baseImage
                     - name: imageTag
                     - name: dryRun
+                    - name: installerUrl
+                      value: {{ .Values.squish.build.installerUrl | default "" | quote }}
+                    - name: installerSha256
+                      value: {{ .Values.squish.build.installerSha256 | default "" | quote }}
           parameters:
             - src:
                 dependencyName: webhook-dep
@@ -83,6 +87,17 @@ spec:
                 dependencyName: webhook-dep
                 dataKey: body.dryRun
               dest: spec.arguments.parameters.3.value
+            # Optional in the request body: the WorkflowTemplate defaults (module values) apply when absent.
+            - src:
+                dependencyName: webhook-dep
+                dataKey: body.installerUrl
+                value: {{ .Values.squish.build.installerUrl | default "" | quote }}
+              dest: spec.arguments.parameters.4.value
+            - src:
+                dependencyName: webhook-dep
+                dataKey: body.installerSha256
+                value: {{ .Values.squish.build.installerSha256 | default "" | quote }}
+              dest: spec.arguments.parameters.5.value
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Sensor

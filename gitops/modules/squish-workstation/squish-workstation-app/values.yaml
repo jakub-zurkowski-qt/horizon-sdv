@@ -58,3 +58,5 @@ squish:
       enabled: false
   build:
     baseImage: ""
+    installerUrl: ""
+    installerSha256: ""
