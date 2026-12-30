@@ -311,9 +311,14 @@ spec:
             esac
 
             # Fresh, ephemeral pod: trust the workstation host key on first use and pin it for the retries below.
-            mkdir -p "${HOME}/.ssh"
-            printf 'Host *\n  StrictHostKeyChecking accept-new\n  UserKnownHostsFile %s/.ssh/known_hosts\n' "${HOME}" \
-              > "${HOME}/.ssh/config"
+            # umask 077: Argo's executor runs the step with umask 0000, and ssh refuses a group/world-writable
+            # ~/.ssh/config ("Bad owner or permissions").
+            (
+              umask 077
+              mkdir -p "${HOME}/.ssh"
+              printf 'Host *\n  StrictHostKeyChecking accept-new\n  UserKnownHostsFile %s/.ssh/known_hosts\n' "${HOME}" \
+                > "${HOME}/.ssh/config"
+            )
             # squish-license.service fetches the license only after the boot firewall is lifted, so retry.
             for attempt in $(seq 1 20); do
               if gcloud workstations ssh "${WORKSTATION}" "${WS_ARGS[@]}" \
